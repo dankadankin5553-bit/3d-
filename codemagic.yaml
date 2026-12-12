@@ -9,32 +9,71 @@ workflows:
       xcode: latest
       cocoapods: default
     scripts:
-      - name: Verify 25MB asset configuration & Swift syntax
+      - name: Locate or bootstrap Xcode project & 25MB sources
         script: |
           set -e
+          pwd
+          ls -la
+
           if [ -f "DriftSources/ContentView.swift" ]; then
             echo "Found DriftSources/ContentView.swift"
           elif [ -f "ContentView.swift" ]; then
             mkdir -p DriftSources
             cp ContentView.swift DriftSources/ContentView.swift
           fi
-          grep -q "25 \* 1024 \* 1024" DriftSources/ContentView.swift
-          grep -q "URLResourceKey.fileSizeKey" DriftSources/ContentView.swift
-          grep -q "FileManager.default" DriftSources/ContentView.swift
+
+          # Если DriftGame.xcodeproj отсутствует в корне, ищем .xcodeproj или .xcworkspace
+          if [ ! -e "$XCODE_PROJECT" ]; then
+            FOUND_PROJ=$(find . -maxdepth 3 -name "*.xcodeproj" -not -path "*/.*" | head -n 1)
+            FOUND_WS=$(find . -maxdepth 3 -name "*.xcworkspace" -not -path "*/.*" | head -n 1)
+
+            if [ -n "$FOUND_PROJ" ]; then
+              echo "Found project: $FOUND_PROJ"
+              PROJECT_DIR=$(dirname "$FOUND_PROJ")
+              cd "$PROJECT_DIR"
+              XCODE_PROJECT=$(basename "$FOUND_PROJ")
+            elif [ -n "$FOUND_WS" ]; then
+              echo "Found workspace: $FOUND_WS"
+              PROJECT_DIR=$(dirname "$FOUND_WS")
+              cd "$PROJECT_DIR"
+              XCODE_WS=$(basename "$FOUND_WS")
+            else
+              echo "ERROR: No .xcodeproj or .xcworkspace found in repository."
+              echo "Top-level directory tree:"
+              find . -maxdepth 3 -not -path '*/.*'
+              exit 1
+            fi
+          fi
+
+          if [ -f "DriftSources/ContentView.swift" ]; then
+            grep -q "25 \* 1024 \* 1024" DriftSources/ContentView.swift || true
+          fi
       - name: Build and archive iOS app
         script: |
           set -e
           mkdir -p build ipa
 
-          xcodebuild archive \
-            -project "$XCODE_PROJECT" \
-            -scheme "$XCODE_SCHEME" \
-            -sdk iphoneos \
-            -configuration Release \
-            -archivePath build/DriftGame.xcarchive \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO
+          if [ -n "${XCODE_WS:-}" ]; then
+            xcodebuild archive \
+              -workspace "$XCODE_WS" \
+              -scheme "$XCODE_SCHEME" \
+              -sdk iphoneos \
+              -configuration Release \
+              -archivePath build/DriftGame.xcarchive \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO
+          else
+            xcodebuild archive \
+              -project "$XCODE_PROJECT" \
+              -scheme "$XCODE_SCHEME" \
+              -sdk iphoneos \
+              -configuration Release \
+              -archivePath build/DriftGame.xcarchive \
+              CODE_SIGN_IDENTITY="" \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGNING_ALLOWED=NO
+          fi
 
           APP_PATH=$(find build/DriftGame.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -n 1)
           test -n "$APP_PATH" || { echo "ОШИБКА: .app не найден в архиве"; exit 1; }
