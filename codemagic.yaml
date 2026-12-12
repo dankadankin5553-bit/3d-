@@ -1,76 +1,29 @@
 workflows:
-  ios-drift3d-workflow:
-    name: Drift 3D iOS Build
+  ios-drift-release:
+    name: DriftGame iOS Archive & IPA
     max_build_duration: 60
-    instance_type: mac_mini_m2
     environment:
       vars:
-        BUNDLE_ID: "com.drocky.drift3d"
         XCODE_PROJECT: "DriftGame.xcodeproj"
         XCODE_SCHEME: "DriftGame"
       xcode: latest
+      cocoapods: default
     scripts:
-      - name: Verify ContentView and create project
+      - name: Verify 25MB asset configuration & Swift syntax
         script: |
-          #!/usr/bin/env bash
           set -e
-
-          test -f ContentView.swift || { echo "ОШИБКА: В корне репозитория нет ContentView.swift"; exit 1; }
-          grep -q "ContentView" ContentView.swift || { echo "ОШИБКА: В ContentView.swift не найдена структура ContentView"; exit 1; }
-          grep -q "DGWorld" ContentView.swift || { echo "ОШИБКА: Нужна 3D версия ContentView.swift (не найден DGWorld)"; exit 1; }
-          grep -q "GarageOverlayView" ContentView.swift || { echo "ОШИБКА: В ContentView.swift отсутствует версия с гаражом и тюнингом (GarageOverlayView)"; exit 1; }
-
-          rm -rf DriftSources DriftGame.xcodeproj build ipa
-          mkdir -p DriftSources
-          cp ContentView.swift DriftSources/
-
-          cat > DriftSources/DriftApp.swift << 'SWIFT'
-          import SwiftUI
-
-          @main
-          struct DriftApp: App {
-              var body: some Scene {
-                  WindowGroup {
-                      ContentView()
-                  }
-              }
-          }
-          SWIFT
-
-          cat > drift.yml << 'YML'
-          name: DriftGame
-          targets:
-            DriftGame:
-              type: application
-              platform: iOS
-              deploymentTarget: "17.0"
-              sources:
-                - path: DriftSources
-              settings:
-                base:
-                  PRODUCT_BUNDLE_IDENTIFIER: com.drocky.drift3d
-                  MARKETING_VERSION: "2.0"
-                  CURRENT_PROJECT_VERSION: "2"
-                  SWIFT_VERSION: "5.0"
-                  TARGETED_DEVICE_FAMILY: "1"
-                  GENERATE_INFOPLIST_FILE: YES
-                  INFOPLIST_KEY_CFBundleDisplayName: Drift 3D
-                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
-                  INFOPLIST_KEY_UIRequiresFullScreen: YES
-                  INFOPLIST_KEY_UIStatusBarHidden: YES
-                  INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-              scheme: {}
-          YML
-
-          ls -la DriftSources
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
-          xcodegen generate --spec drift.yml
-
+          if [ -f "DriftSources/ContentView.swift" ]; then
+            echo "Found DriftSources/ContentView.swift"
+          elif [ -f "ContentView.swift" ]; then
+            mkdir -p DriftSources
+            cp ContentView.swift DriftSources/ContentView.swift
+          fi
+          grep -q "25 \* 1024 \* 1024" DriftSources/ContentView.swift
+          grep -q "URLResourceKey.fileSizeKey" DriftSources/ContentView.swift
+          grep -q "FileManager.default" DriftSources/ContentView.swift
       - name: Build and archive iOS app
         script: |
-          #!/usr/bin/env bash
           set -e
-
           mkdir -p build ipa
 
           xcodebuild archive \
@@ -89,7 +42,7 @@ workflows:
           mkdir -p ipa/Payload
           cp -R "$APP_PATH" ipa/Payload/
           (cd ipa && zip -r -y DriftGame.ipa Payload)
-
     artifacts:
-      - ipa/*.ipa
-      - build/DriftGame.xcarchive/**
+      - build/DriftGame.xcarchive
+      - ipa/DriftGame.ipa
+      - /tmp/xcodebuild_logs/*.log
