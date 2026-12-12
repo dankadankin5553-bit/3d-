@@ -937,7 +937,7 @@ final class DGWorld: NSObject, ObservableObject, SCNSceneRendererDelegate {
         setupCarAndDriver()
         rebuildCarVisuals()
         setupCamera()
-        DispatchQueue.global(qos: .utility).async { DriftAssetPackManager.shared.ensure200MBAssetPackGenerated() }
+        DispatchQueue.global(qos: .utility).async { DriftAssetPackManager.shared.ensure25MBAssetPackGenerated() }
     }
 
     private func setupLighting() {
@@ -1593,8 +1593,7 @@ final class DGWorld: NSObject, ObservableObject, SCNSceneRendererDelegate {
     }
 
     // MARK: - Camera & Controls Helpers
-    private func setupCamera()
-        DispatchQueue.global(qos: .utility).async { DriftAssetPackManager.shared.ensure200MBAssetPackGenerated() } {
+    private func setupCamera() {
         cameraNode.camera = SCNCamera()
         cameraNode.camera?.zNear = 0.15
         cameraNode.camera?.zFar = 650
@@ -1922,7 +1921,7 @@ final class DGWorld: NSObject, ObservableObject, SCNSceneRendererDelegate {
 // MARK: - Drift 3D Visual & 50MB Asset Pack Extension
 private final class DriftAssetPackManager {
     static let shared = DriftAssetPackManager()
-    private let targetBytes: Int = 200 * 1024 * 1024 // ~200 MB
+    private let targetBytes: Int = 25 * 1024 * 1024 // ~25 MB
 
     var assetDirectoryURL: URL {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -1943,14 +1942,14 @@ private final class DriftAssetPackManager {
         return Double(total) / (1024.0 * 1024.0)
     }
 
-    func ensure200MBAssetPackGenerated() {
+    func ensure25MBAssetPackGenerated() {
         let fm = FileManager.default.defaultManager
-        if currentSizeMB() >= 195.0 { return }
+        if currentSizeMB() >= 24.0 { return }
 
         try? fm.createDirectory(at: assetDirectoryURL, withIntermediateDirectories: true)
 
         // Генерируем 10 бинарных бандлов ассетов по ~5 МБ каждый = ~50 МБ
-        let chunkSize = 10 * 1024 * 1024
+        let chunkSize = 5 * 1024 * 1024
         let chunks = targetBytes / chunkSize
         var pattern = Data(count: chunkSize)
         pattern.withUnsafeMutableBytes { rawBuf in
