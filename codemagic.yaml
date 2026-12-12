@@ -1,15 +1,24 @@
 workflows:
-  ios-workflow:
-    name: Drift 3D City Build
+  ios-drift3d-workflow:
+    name: Drift 3D iOS Build
     max_build_duration: 60
     instance_type: mac_mini_m2
+    environment:
+      vars:
+        BUNDLE_ID: "com.drocky.drift3d"
+        XCODE_PROJECT: "DriftGame.xcodeproj"
+        XCODE_SCHEME: "DriftGame"
+      xcode: latest
     scripts:
       - name: Verify ContentView and create project
         script: |
+          #!/usr/bin/env bash
           set -e
+
           test -f ContentView.swift || { echo "ОШИБКА: В корне репозитория нет ContentView.swift"; exit 1; }
+          grep -q "ContentView" ContentView.swift || { echo "ОШИБКА: В ContentView.swift не найдена структура ContentView"; exit 1; }
           grep -q "DGWorld" ContentView.swift || { echo "ОШИБКА: Нужна 3D версия ContentView.swift (не найден DGWorld)"; exit 1; }
-          grep -q "GarageOverlayView" ContentView.swift || { echo "ОШИБКА: В ContentView.swift отсутствует версия с гаражом и тюнингом"; exit 1; }
+          grep -q "GarageOverlayView" ContentView.swift || { echo "ОШИБКА: В ContentView.swift отсутствует версия с гаражом и тюнингом (GarageOverlayView)"; exit 1; }
 
           rm -rf DriftSources DriftGame.xcodeproj build ipa
           mkdir -p DriftSources
@@ -57,18 +66,30 @@ workflows:
           HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           xcodegen generate --spec drift.yml
 
-      - name: Build Drift 3D
+      - name: Build and archive iOS app
         script: |
+          #!/usr/bin/env bash
           set -e
-          xcodebuild             -project DriftGame.xcodeproj             -scheme DriftGame             -configuration Release             -sdk iphoneos             -derivedDataPath build             CODE_SIGNING_ALLOWED=NO             CODE_SIGNING_REQUIRED=NO             CODE_SIGN_IDENTITY=""             build
 
-      - name: Package IPA
-        script: |
-          set -e
+          mkdir -p build ipa
+
+          xcodebuild archive \
+            -project "$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -sdk iphoneos \
+            -configuration Release \
+            -archivePath build/DriftGame.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+          APP_PATH=$(find build/DriftGame.xcarchive/Products/Applications -maxdepth 1 -name "*.app" | head -n 1)
+          test -n "$APP_PATH" || { echo "ОШИБКА: .app не найден в архиве"; exit 1; }
+
           mkdir -p ipa/Payload
-          cp -R build/Build/Products/Release-iphoneos/DriftGame.app ipa/Payload/
-          cd ipa
-          zip -qry DriftGame.ipa Payload
+          cp -R "$APP_PATH" ipa/Payload/
+          (cd ipa && zip -r -y DriftGame.ipa Payload)
 
     artifacts:
-      - ipa/DriftGame.ipa
+      - ipa/*.ipa
+      - build/DriftGame.xcarchive/**
