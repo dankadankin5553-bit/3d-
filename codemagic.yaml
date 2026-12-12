@@ -1,0 +1,68 @@
+workflows:
+  ios-workflow:
+    name: Drift 3D build
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    scripts:
+      - name: Create Drift project
+        script: |
+          set -e
+          test -f ContentView.swift || { echo "НЕТ ContentView.swift"; exit 1; }
+          grep -q DGWorld ContentView.swift || { echo "Нужна 3D версия ContentView.swift"; exit 1; }
+          rm -rf DriftSources
+          mkdir DriftSources
+          cp ContentView.swift DriftSources/
+          cat > DriftSources/DriftApp.swift << 'SWIFT'
+          import SwiftUI
+
+          @main
+          struct DriftApp: App {
+              var body: some Scene {
+                  WindowGroup { ContentView() }
+              }
+          }
+          SWIFT
+          cat > drift.yml << 'YML'
+          name: DriftGame
+          targets:
+            DriftGame:
+              type: application
+              platform: iOS
+              deploymentTarget: "17.0"
+              sources:
+                - path: DriftSources
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.example.driftgame
+                  MARKETING_VERSION: "1.0"
+                  CURRENT_PROJECT_VERSION: "1"
+                  SWIFT_VERSION: "5.0"
+                  TARGETED_DEVICE_FAMILY: "1"
+                  GENERATE_INFOPLIST_FILE: YES
+                  INFOPLIST_KEY_CFBundleDisplayName: Drift 3D
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+              scheme: {}
+          YML
+          ls DriftSources
+          brew install xcodegen
+          xcodegen generate --spec drift.yml
+      - name: Build Drift
+        script: |
+          xcodebuild \
+            -project DriftGame.xcodeproj \
+            -scheme DriftGame \
+            -configuration Debug \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: Package IPA
+        script: |
+          set -e
+          mkdir -p ipa/Payload
+          cp -R build/Build/Products/Debug-iphoneos/DriftGame.app ipa/Payload/
+          cd ipa
+          zip -qry DriftGame.ipa Payload
+    artifacts:
+      - ipa/DriftGame.ipa
