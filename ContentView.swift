@@ -153,7 +153,7 @@ struct ContentView: View {
                 }
 
                 if showGarage && !showPhotoMode {
-                    GarageView(world: world, isPresented: $showGarage)
+                    GarageOverlayView(world: world, isPresented: $showGarage)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
@@ -405,7 +405,7 @@ struct HUDActionButton: View {
 }
 
 // MARK: - Garage & Tuning Menu
-struct GarageView: View {
+struct GarageOverlayView: View {
     @ObservedObject var world: DGWorld
     @Binding var isPresented: Bool
 
